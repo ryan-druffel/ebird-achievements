@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Achievements | eBird Achievement Tracker</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>eBird Achievement Tracker</h1>
+        <nav>
+            <a href="index.html">Home</a>
+            <a href="achievements.html">Achievements</a>
+            <a href="bird-stats.html">Bird Stats</a>
+            <a href="extra.html">Extra</a>
+        </nav>
+    </header>
+    <main>
+        <h2>Achievements</h2>
+        <div class="sort-controls">
+            <label for="sort-achievements">Sort by:</label>
+            <select id="sort-achievements">
+                <option value="total" selected>Total Seen</option>
+                <option value="alpha">Alphabetical</option>
+                <option value="family">Family Type</option>
+            </select>
+        </div>
+        <div class="filter-controls">
+            <label for="filter-mastery">Mastery:</label>
+            <select id="filter-mastery">
+                <option value="all" selected>All</option>
+                <option value="1">🌟</option>
+                <option value="2">🌟🌟</option>
+                <option value="3">🌟🌟🌟</option>
+                <option value="4">🌟🌟🌟🌟</option>
+                <option value="5">🌟🌟🌟🌟🌟</option>
+            </select>
+            <label for="filter-family">Family:</label>
+            <select id="filter-family">
+                <option value="all" selected>All</option>
+            </select>
+            <label for="filter-name">Name:</label>
+            <input type="text" id="filter-name" placeholder="Type to filter..." />
+        </div>
+        <div id="achievements-content">Upload your CSV on the home page to see your achievements.</div>
+    </main>
+    <script src="script.js"></script>
+</body>
+</html>

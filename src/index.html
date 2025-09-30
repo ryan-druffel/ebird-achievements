@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>eBird Achievement Tracker</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>eBird Achievement Tracker</h1>
+        <nav>
+            <a href="achievements.html">Achievements</a>
+            <a href="bird-stats.html">Bird Stats</a>
+            <a href="extra.html">Extra</a>
+        </nav>
+    </header>
+    <main>
+        <h2>Upload your eBird CSV</h2>
+        <p>Import your eBird data to see your birding achievements and mastery for each species.</p>
+        <input type="file" id="csvFile" accept=".csv" />
+        <button onclick="readCSV()">Read CSV</button>
+        <div id="output"></div>
+    </main>
+    <script src="script.js"></script>
+</body>
+</html>
