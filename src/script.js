@@ -1,3 +1,160 @@
+// --- Flocks Page Logic ---
+window.addEventListener('DOMContentLoaded', function() {
+    const flockSelect = document.getElementById('flock-bird-select');
+    const flockGraph = document.getElementById('flock-graph');
+    const freqSlider = document.getElementById('flock-min-frequency');
+    const freqValue = document.getElementById('flock-min-frequency-value');
+    const maxNodesInput = document.getElementById('flock-max-nodes');
+    if (flockSelect && flockGraph && freqSlider && freqValue && maxNodesInput) {
+        const cached = localStorage.getItem('ebird_csv_data');
+        if (!cached) {
+            flockSelect.innerHTML = '<option value="">Upload CSV on Home</option>';
+            return;
+        }
+        const rows = parseCSV(cached);
+        if (rows.length < 2) {
+            flockSelect.innerHTML = '<option value="">No data</option>';
+            return;
+        }
+        const header = rows[0];
+        const sciIdx = header.indexOf('Scientific Name');
+        const comIdx = header.indexOf('Common Name');
+        const subIdx = header.indexOf('Submission ID');
+        if (sciIdx === -1 || comIdx === -1 || subIdx === -1) {
+            flockSelect.innerHTML = '<option value="">CSV missing columns</option>';
+            return;
+        }
+        // Build species list
+        const speciesMap = {};
+        for (let i = 1; i < rows.length; i++) {
+            const sci = rows[i][sciIdx];
+            const com = rows[i][comIdx];
+            if (!sci) continue;
+            if (!speciesMap[sci]) speciesMap[sci] = com;
+        }
+        // Populate select
+        flockSelect.innerHTML = '<option value="">Select a bird...</option>';
+        Object.entries(speciesMap).sort((a,b)=>a[1].localeCompare(b[1])).forEach(([sci, com]) => {
+            flockSelect.innerHTML += `<option value="${encodeURIComponent(sci)}">${com} (${sci})</option>`;
+        });
+
+        // Build submissionID -> birds map
+        const submissionMap = {};
+        for (let i = 1; i < rows.length; i++) {
+            const sub = rows[i][subIdx];
+            const sci = rows[i][sciIdx];
+            if (!sub || !sci) continue;
+            if (!submissionMap[sub]) submissionMap[sub] = new Set();
+            submissionMap[sub].add(sci);
+        }
+
+        // Bird co-occurrence counts
+        const cooccur = {};
+        for (const birds of Object.values(submissionMap)) {
+            const arr = Array.from(birds);
+            for (let i = 0; i < arr.length; i++) {
+                for (let j = 0; j < arr.length; j++) {
+                    if (i === j) continue;
+                    const a = arr[i], b = arr[j];
+                    if (!cooccur[a]) cooccur[a] = {};
+                    cooccur[a][b] = (cooccur[a][b] || 0) + 1;
+                }
+            }
+        }
+
+        // Draw graph for selected bird
+        function drawFlockGraph(centerSci) {
+            if (!centerSci) { flockGraph.innerHTML = ''; return; }
+            const minFreq = parseInt(freqSlider.value, 10) || 1;
+            const maxNodes = Math.max(2, parseInt(maxNodesInput.value, 10) || 15);
+            // 1st degree: birds seen with center
+            let firstDegArr = Object.entries(cooccur[centerSci] || {}).filter(([_, count]) => count >= minFreq);
+            // Sort by strongest connection
+            firstDegArr.sort((a, b) => b[1] - a[1]);
+            // Limit number of 1st degree nodes
+            firstDegArr = firstDegArr.slice(0, maxNodes - 1); // -1 for center
+            const firstDeg = Object.fromEntries(firstDegArr);
+            // Find max count for color scaling
+            const maxFirstDegCount = firstDegArr.length > 0 ? firstDegArr[0][1] : 1;
+            // Build nodes and edges
+            const nodes = [
+                { id: centerSci, label: `${speciesMap[centerSci]}\n(${centerSci})`, color: '#4a90e2', font: { color: '#fff', size: 22, face: 'Segoe UI' }, shape: 'ellipse', borderWidth: 3 }
+            ];
+            const edges = [];
+            // 1st degree nodes and edges to center
+            Object.entries(firstDeg).forEach(([sci, count]) => {
+                nodes.push({ id: sci, label: `${speciesMap[sci]}\n(${sci})`, color: '#b3c6e7', font: { color: '#222', size: 18 }, shape: 'ellipse', borderWidth: 2 });
+                // Drastic thickness: width = 1 + 4 * sqrt(count), capped at 30
+                const width = Math.min(1 + 4 * Math.sqrt(count), 30);
+                // Color: scale relative to maxFirstDegCount
+                const rel = Math.max(0, Math.min(1, count / maxFirstDegCount));
+                // 0 = light blue, 1 = dark blue
+                const colorVal = Math.round(184 - rel * 160); // 184 (light) to 24 (very dark)
+                const color = `rgb(53,122,${colorVal})`;
+                // Edge length: shorter for stronger connection (min 40, max 300)
+                const length = 300 - 260 * rel;
+                edges.push({ from: centerSci, to: sci, width, color: { color }, length });
+            });
+            // Add edges between first-degree nodes if they are seen together
+            const firstDegKeys = Object.keys(firstDeg);
+            // Find max count for first-degree-to-first-degree edges
+            let maxEdgeCount = 1;
+            for (let i = 0; i < firstDegKeys.length; i++) {
+                for (let j = i + 1; j < firstDegKeys.length; j++) {
+                    const sciA = firstDegKeys[i];
+                    const sciB = firstDegKeys[j];
+                    const count = (cooccur[sciA] && cooccur[sciA][sciB]) ? cooccur[sciA][sciB] : 0;
+                    if (count > maxEdgeCount) maxEdgeCount = count;
+                }
+            }
+            for (let i = 0; i < firstDegKeys.length; i++) {
+                for (let j = i + 1; j < firstDegKeys.length; j++) {
+                    const sciA = firstDegKeys[i];
+                    const sciB = firstDegKeys[j];
+                    const count = (cooccur[sciA] && cooccur[sciA][sciB]) ? cooccur[sciA][sciB] : 0;
+                    if (count >= minFreq) {
+                        // Drastic thickness: width = 1 + 3 * sqrt(count), capped at 20
+                        const width = Math.min(1 + 3 * Math.sqrt(count), 20);
+                        // Color: scale relative to maxEdgeCount
+                        const rel = Math.max(0, Math.min(1, count / maxEdgeCount));
+                        const colorVal = Math.round(184 - rel * 160); // 184 (light) to 24 (very dark)
+                        const color = `rgb(53,122,${colorVal})`;
+                        // Edge length: shorter for stronger connection (min 60, max 300)
+                        const length = 300 - 240 * rel;
+                        edges.push({ from: sciA, to: sciB, width, color: { color }, dashes: true, length });
+                    }
+                }
+            }
+            // Render with vis-network
+            flockGraph.innerHTML = '';
+            const container = document.createElement('div');
+            container.style.width = '100%';
+            container.style.height = '500px';
+            flockGraph.appendChild(container);
+            const network = new vis.Network(container, { nodes: new vis.DataSet(nodes), edges: new vis.DataSet(edges) }, {
+                nodes: { shadow: true },
+                edges: { shadow: true, smooth: { type: 'dynamic' } },
+                physics: { stabilization: true, barnesHut: { gravitationalConstant: -30000, springLength: 120 } },
+                layout: { improvedLayout: true },
+                interaction: { hover: true, tooltipDelay: 120 }
+            });
+        }
+
+        flockSelect.addEventListener('change', function() {
+            const sci = decodeURIComponent(this.value);
+            drawFlockGraph(sci);
+        });
+        freqSlider.addEventListener('input', function() {
+            freqValue.textContent = freqSlider.value;
+            const sci = decodeURIComponent(flockSelect.value);
+            drawFlockGraph(sci);
+        });
+        maxNodesInput.addEventListener('input', function() {
+            const sci = decodeURIComponent(flockSelect.value);
+            drawFlockGraph(sci);
+        });
+    }
+});
 function readCSV() {
     const fileInput = document.getElementById('csvFile');
     const output = document.getElementById('output');
